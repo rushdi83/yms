@@ -7,7 +7,8 @@ COPY src ./src
 RUN npm run build
 
 # Unprivileged nginx (listens on 8080, runs as uid 101)
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# Mainline gets nginx security fixes first (stable images can lag behind).
+FROM nginxinc/nginx-unprivileged:mainline-alpine
 # Pick up Alpine security fixes released after the base image was built.
 USER root
 RUN apk upgrade --no-cache

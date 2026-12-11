@@ -11,7 +11,10 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-RUN apk upgrade --no-cache && apk add --no-cache tini && addgroup -S yms && adduser -S yms -G yms
+# npm/corepack are not used at run time (everything runs with node directly); removing them drops
+# their bundled dependencies from the image and its vulnerability scan.
+RUN apk upgrade --no-cache && apk add --no-cache tini && addgroup -S yms && adduser -S yms -G yms \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=build --chown=root:root /app/node_modules ./node_modules
 COPY --from=build --chown=root:root /app/dist ./dist
 COPY --chown=root:root package.json ./
