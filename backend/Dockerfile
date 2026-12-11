@@ -11,7 +11,7 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-RUN apk add --no-cache tini && addgroup -S yms && adduser -S yms -G yms
+RUN apk upgrade --no-cache && apk add --no-cache tini && addgroup -S yms && adduser -S yms -G yms
 COPY --from=build --chown=root:root /app/node_modules ./node_modules
 COPY --from=build --chown=root:root /app/dist ./dist
 COPY --chown=root:root package.json ./

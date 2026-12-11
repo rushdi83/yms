@@ -60,7 +60,7 @@ jobs:
   images:
     needs: [backend, web]
     runs-on: ubuntu-latest
-    strategy: { matrix: { app: [backend, web] } }
+    strategy: { fail-fast: false, matrix: { app: [backend, web] } }
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t yms-${{ matrix.app }}:${{ github.sha }} ${{ matrix.app }}
