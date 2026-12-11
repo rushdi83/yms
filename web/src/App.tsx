@@ -12,6 +12,23 @@ import { UsersPage } from './pages/Users';
 
 const IDLE_LIMIT_MS = 15 * 60_000;
 
+/**
+ * TEMPORARY: skips the login page so the app's screens can be previewed without a backend.
+ * The API still requires sign-in, so no real data is shown or changed. Set to false to restore login.
+ */
+const SKIP_LOGIN = true;
+const PREVIEW_USER: User = {
+  id: 'preview',
+  email: 'preview@demo.local',
+  name: 'Preview',
+  role: 'ADMIN',
+  authType: 'LOCAL',
+  company: 'AHM',
+  siteId: null,
+  siteName: null,
+};
+const PREVIEW_SITE: Site = { id: 'preview-site', code: 'PREVIEW', name: 'Preview site', city: '', capacity: 0, dockCount: 0 };
+
 interface Session {
   user: User;
   siteId: string;
@@ -27,6 +44,18 @@ export const useSession = () => {
 export const can = (u: User, ...roles: User['role'][]) => roles.includes(u.role);
 
 export function App() {
+  if (SKIP_LOGIN) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Navigate to="/" replace />} />
+        <Route path="/*" element={<Shell user={PREVIEW_USER} />} />
+      </Routes>
+    );
+  }
+  return <AppWithLogin />;
+}
+
+function AppWithLogin() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
   useEffect(() => {
@@ -58,6 +87,7 @@ function SsoCallback() {
 
 function useIdleLogout() {
   useEffect(() => {
+    if (SKIP_LOGIN) return;
     let timer = window.setTimeout(() => void logout(), IDLE_LIMIT_MS);
     const reset = () => {
       window.clearTimeout(timer);
@@ -74,7 +104,11 @@ function useIdleLogout() {
 
 function Shell({ user }: { user: User }) {
   useIdleLogout();
-  const sites = useQuery({ queryKey: ['sites'], queryFn: () => api<Site[]>('/sites') });
+  const sites = useQuery({
+    queryKey: ['sites'],
+    // Without a backend in preview mode, fall back to a placeholder site so the screens still render.
+    queryFn: () => (SKIP_LOGIN ? api<Site[]>('/sites').catch(() => [PREVIEW_SITE]) : api<Site[]>('/sites')),
+  });
   const [siteId, setSiteId] = useState<string>(user.siteId ?? '');
   useEffect(() => {
     if (!siteId && sites.data?.[0]) setSiteId(sites.data[0].id);
@@ -120,9 +154,11 @@ function Shell({ user }: { user: User }) {
           <span className="who">
             {user.name} · {user.company} · {user.role.toLowerCase()}
           </span>
-          <button type="button" onClick={() => void logout()}>
-            Sign out
-          </button>
+          {!SKIP_LOGIN && (
+            <button type="button" onClick={() => void logout()}>
+              Sign out
+            </button>
+          )}
         </header>
         <div className="body">
           <nav className="side" aria-label="Main">
