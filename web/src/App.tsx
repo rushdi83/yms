@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, logout, onSessionChange, refresh, type Site, type User } from './lib/api';
+import { PREVIEW_MODE, PREVIEW_USER } from './lib/preview';
 import { LoginPage } from './pages/Login';
 import { YardPage } from './pages/Yard';
 import { GatePage } from './pages/Gate';
@@ -12,22 +13,8 @@ import { UsersPage } from './pages/Users';
 
 const IDLE_LIMIT_MS = 15 * 60_000;
 
-/**
- * TEMPORARY: skips the login page so the app's screens can be previewed without a backend.
- * The API still requires sign-in, so no real data is shown or changed. Set to false to restore login.
- */
-const SKIP_LOGIN = true;
-const PREVIEW_USER: User = {
-  id: 'preview',
-  email: 'preview@demo.local',
-  name: 'Preview',
-  role: 'ADMIN',
-  authType: 'LOCAL',
-  company: 'AHM',
-  siteId: null,
-  siteName: null,
-};
-const PREVIEW_SITE: Site = { id: 'preview-site', code: 'PREVIEW', name: 'Preview site', city: '', capacity: 0, dockCount: 0 };
+/** TEMPORARY preview mode (see lib/preview.ts): no login page, placeholder data. */
+const SKIP_LOGIN = PREVIEW_MODE;
 
 interface Session {
   user: User;
@@ -104,11 +91,7 @@ function useIdleLogout() {
 
 function Shell({ user }: { user: User }) {
   useIdleLogout();
-  const sites = useQuery({
-    queryKey: ['sites'],
-    // Without a backend in preview mode, fall back to a placeholder site so the screens still render.
-    queryFn: () => (SKIP_LOGIN ? api<Site[]>('/sites').catch(() => [PREVIEW_SITE]) : api<Site[]>('/sites')),
-  });
+  const sites = useQuery({ queryKey: ['sites'], queryFn: () => api<Site[]>('/sites') });
   const [siteId, setSiteId] = useState<string>(user.siteId ?? '');
   useEffect(() => {
     if (!siteId && sites.data?.[0]) setSiteId(sites.data[0].id);
@@ -151,6 +134,9 @@ function Shell({ user }: { user: User }) {
             </label>
           )}
           <span className="spacer" />
+          {SKIP_LOGIN && (
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#1f2937', background: '#f59e0b', borderRadius: 4, padding: '2px 8px' }}>Preview · sample data</span>
+          )}
           <span className="who">
             {user.name} · {user.company} · {user.role.toLowerCase()}
           </span>

@@ -2,6 +2,8 @@
  * API client. The access token lives only in memory; the refresh token is an HttpOnly cookie the
  * page can never read. A 401 triggers one silent refresh, then the request is retried once.
  */
+import { PREVIEW_MODE, previewApi } from './preview';
+
 export interface User {
   id: string;
   email: string;
@@ -58,6 +60,7 @@ export function refresh(): Promise<User | null> {
 }
 
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}, retry = true): Promise<T> {
+  if (PREVIEW_MODE) return (await previewApi(path, init)) as T;
   const r = await fetch(`/api/v1${path}`, {
     method: init.method ?? 'GET',
     credentials: 'same-origin',
