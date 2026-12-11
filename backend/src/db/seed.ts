@@ -46,6 +46,8 @@ async function main() {
     if (env.NODE_ENV === 'production') throw new Error('Refusing to seed demo data in production');
     const transporter = await company('Demo Transport Co', 'TRANSPORTER');
     const pw = await hashPassword('Demo-Password-2026');
+    // Dedicated test login (full admin access) for trying the web app.
+    const testerPw = await hashPassword('Yms-Test-OliQAqj1-59');
     await db
       .insertInto('app_user')
       .values([
@@ -53,6 +55,7 @@ async function main() {
         { email: 'operator@demo.local', name: 'Demo Operator', role: 'OPERATOR', company_id: operator, site_id: site.id, auth_type: 'LOCAL', password_hash: pw, updated_at: new Date() },
         { email: 'driver@demo.local', name: 'Demo Driver', role: 'TRANSPORTER', company_id: transporter, auth_type: 'LOCAL', password_hash: pw, updated_at: new Date() },
         { email: 'admin@demo.local', name: 'Demo Admin', role: 'ADMIN', company_id: ahm, auth_type: 'LOCAL', password_hash: pw, updated_at: new Date() },
+        { email: 'tester@demo.local', name: 'Test User', role: 'ADMIN', company_id: ahm, auth_type: 'LOCAL', password_hash: testerPw, updated_at: new Date() },
       ])
       .execute();
     const bays = await db.selectFrom('bay').select(['id', 'code']).where('site_id', '=', site.id).orderBy('code').execute();
@@ -74,7 +77,7 @@ async function main() {
       };
     });
     await db.insertInto('vehicle').values(vehicles).execute();
-    console.log(`demo: 4 users (password Demo-Password-2026), ${vehicles.length} vehicles`);
+    console.log(`demo: 5 users (tester@demo.local password Yms-Test-OliQAqj1-59; others Demo-Password-2026), ${vehicles.length} vehicles`);
   }
 }
 

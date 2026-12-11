@@ -24,7 +24,7 @@ cp .env.example .env              # fill JWT_SECRET and FIELD_ENCRYPTION_KEY (se
 npm ci
 npm run build
 npm run db:migrate                # needs DATABASE_URL in the environment
-SEED_DEMO=true npm run db:seed    # demo site, 4 demo users, ~430 demo vehicles — never in production
+SEED_DEMO=true npm run db:seed    # demo site, 5 demo users, ~430 demo vehicles — never in production
 npm run dev                       # http://localhost:8080
 
 # 2. Web (second terminal)
@@ -35,6 +35,8 @@ cd mobile && npm ci
 # set extra.apiUrl in app.json to your machine's address, then:
 npx expo run:android   # or: npx expo run:ios (macOS + Xcode)
 ```
+
+Test sign-in (full admin access): `tester@demo.local`, password `Yms-Test-OliQAqj1-59`.
 
 Demo sign-in: `manager@demo.local`, `operator@demo.local`, `driver@demo.local`, `admin@demo.local`, password `Demo-Password-2026`. The first sign-in asks you to set up an authenticator app.
 
