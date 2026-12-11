@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "AHM Yard",
+    "slug": "ahm-yms",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "ahmyms",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "sa.ahm.yms",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSCameraUsageDescription": "The camera scans vehicle VIN barcodes and takes damage photos.",
+        "NSFaceIDUsageDescription": "Face ID unlocks the yard app after it has been in the background.",
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": false }
+      }
+    },
+    "android": {
+      "package": "sa.ahm.yms",
+      "permissions": ["android.permission.CAMERA", "android.permission.USE_BIOMETRIC"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.ACCESS_FINE_LOCATION"],
+      "allowBackup": false
+    },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "The camera scans vehicle VIN barcodes and takes damage photos.", "recordAudioAndroid": false }],
+      ["expo-image-picker", { "cameraPermission": "The camera takes damage photos.", "photosPermission": false, "microphonePermission": false }],
+      "expo-secure-store",
+      ["expo-local-authentication", { "faceIDPermission": "Face ID unlocks the yard app after it has been in the background." }],
+      "expo-web-browser",
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": false } }]
+    ],
+    "extra": {
+      "apiUrl": "https://yms.example.sa",
+      "pinnedHost": "yms.example.sa",
+      "publicKeyPins": ["REPLACE_WITH_BASE64_SHA256_OF_SERVER_PUBLIC_KEY", "REPLACE_WITH_BACKUP_KEY_PIN"],
+      "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
+    }
+  }
+}

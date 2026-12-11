@@ -1,0 +1,179 @@
+# Kubernetes manifests for any managed cluster in an in-Kingdom region.
+# Replace every REPLACE_* value. Secrets must come from the cloud secret manager
+# (e.g. External Secrets Operator) — never commit real values.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: yms
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# ---------------------------------------------------------------- secrets (placeholder shape)
+apiVersion: v1
+kind: Secret
+metadata: { name: yms-api, namespace: yms }
+type: Opaque
+stringData:
+  DATABASE_URL: REPLACE_postgres://yms_app:<password>@<private-db-host>:5432/yms
+  JWT_SECRET: REPLACE_openssl_rand_base64_48
+  FIELD_ENCRYPTION_KEY: REPLACE_openssl_rand_base64_32
+  OIDC_CLIENT_SECRET: REPLACE_from_identity_provider
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: yms-migrate, namespace: yms }
+type: Opaque
+stringData:
+  DATABASE_URL: REPLACE_postgres://yms_owner:<password>@<private-db-host>:5432/yms
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: yms-api, namespace: yms }
+data:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  DATABASE_SSL: 'true'
+  WEB_ORIGIN: https://REPLACE_yms.example.sa
+  API_PUBLIC_URL: https://REPLACE_yms.example.sa
+  MOBILE_REDIRECT_URI: ahmyms://auth
+  OIDC_ISSUER: https://login.microsoftonline.com/REPLACE_TENANT_ID/v2.0
+  OIDC_CLIENT_ID: REPLACE_CLIENT_ID
+  SSO_ALLOWED_DOMAINS: REPLACE_ahm.sa,afm.sa
+  SSO_DEFAULT_COMPANY: AHM
+  S3_REGION: REPLACE_region
+  S3_BUCKET: REPLACE_bucket
+  TRUST_PROXY: 'true'
+---
+# ---------------------------------------------------------------- database migration (run before each release)
+apiVersion: batch/v1
+kind: Job
+metadata: { name: yms-migrate, namespace: yms }
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: migrate
+          image: REPLACE_registry/yms-api:REPLACE_tag
+          command: ['node', 'dist/db/migrate.js']
+          env:
+            - { name: DATABASE_SSL, value: 'true' }
+          envFrom: [{ secretRef: { name: yms-migrate } }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+# ---------------------------------------------------------------- API
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api, namespace: yms }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: api } }
+  strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  template:
+    metadata: { labels: { app: api } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: api
+          image: REPLACE_registry/yms-api:REPLACE_tag
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ configMapRef: { name: yms-api } }, { secretRef: { name: yms-api } }]
+          resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 512Mi } }
+          readinessProbe: { httpGet: { path: /health/ready, port: 8080 }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /health/live, port: 8080 }, periodSeconds: 20 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: api, namespace: yms }
+spec: { selector: { app: api }, ports: [{ port: 8080, targetPort: 8080 }] }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: api, namespace: yms }
+spec: { minAvailable: 1, selector: { matchLabels: { app: api } } }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: api, namespace: yms }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+---
+# ---------------------------------------------------------------- web (nginx: static app + /api proxy)
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: web, namespace: yms }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata: { labels: { app: web } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: web
+          image: REPLACE_registry/yms-web:REPLACE_tag
+          ports: [{ containerPort: 8080 }]
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
+          readinessProbe: { httpGet: { path: /, port: 8080 } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: web, namespace: yms }
+spec: { selector: { app: web }, ports: [{ port: 80, targetPort: 8080 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: yms
+  namespace: yms
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    nginx.ingress.kubernetes.io/proxy-body-size: 256k
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [REPLACE_yms.example.sa], secretName: yms-tls }]
+  rules:
+    - host: REPLACE_yms.example.sa
+      http: { paths: [{ path: /, pathType: Prefix, backend: { service: { name: web, port: { number: 80 } } } }] }
+---
+# ---------------------------------------------------------------- network policies: deny by default
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny, namespace: yms }
+spec: { podSelector: {}, policyTypes: [Ingress, Egress] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: web, namespace: yms }
+spec:
+  podSelector: { matchLabels: { app: web } }
+  policyTypes: [Ingress, Egress]
+  ingress: [{ from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }], ports: [{ port: 8080 }] }]
+  egress:
+    - { to: [{ podSelector: { matchLabels: { app: api } } }], ports: [{ port: 8080 }] }
+    - { to: [{ namespaceSelector: {} }], ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: api, namespace: yms }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Ingress, Egress]
+  ingress: [{ from: [{ podSelector: { matchLabels: { app: web } } }], ports: [{ port: 8080 }] }]
+  egress:
+    # Database (private endpoint), object storage and the identity provider over TLS; DNS.
+    - { to: [{ ipBlock: { cidr: REPLACE_DB_SUBNET_CIDR } }], ports: [{ port: 5432 }] }
+    - { ports: [{ port: 443 }] }
+    - { to: [{ namespaceSelector: {} }], ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }
